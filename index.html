@@ -110,6 +110,14 @@ let fl=null,acc=null,base=null,lastRot=null,blinkOn=false,lastT=-1,prob=50,curDe
 const trace=[];let paperOff=0;
 const score={m:0,p:0};
 
+// Read questions aloud (Web Speech API), preferring a Hebrew voice
+const tts="speechSynthesis" in window;let heVoice=null;
+function pickVoice(){heVoice=speechSynthesis.getVoices().find(v=>/^(he|iw)\b/i.test(v.lang))||null}
+if(tts){pickVoice();speechSynthesis.addEventListener("voiceschanged",pickVoice)}
+function speak(t){if(!tts||!t)return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang="he-IL";if(heVoice)u.voice=heVoice;u.rate=.95;speechSynthesis.speak(u)}
+// iOS only lets speech start from a tap; a silent utterance during the first tap unlocks later ones
+function unlockSpeech(){if(!tts)return;const u=new SpeechSynthesisUtterance(" ");u.volume=0;speechSynthesis.speak(u)}
+
 $("#sigs").innerHTML=SIG.map(s=>`<div class="sig"><span>${s.n}</span><div class="bar"><i id="b-${s.k}"></i></div><b id="t-${s.k}">—</b></div>`).join("");
 
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
@@ -121,6 +129,7 @@ function toProb(d){let x=0,w=0;for(const g of SIG){x+=g.w*d[g.k];w+=g.w}x/=w;ret
 function showDevs(d){for(const g of SIG){const v=d?d[g.k]:0;$("#b-"+g.k).style.width=(d?Math.max(0,v)/1.5*100:0)+"%";$("#t-"+g.k).textContent=d?(v>=0?"+":"")+Math.round(v*100)+"%":"—"}}
 
 async function startCam(){
+  unlockSpeech();
   panel.innerHTML=`<div class="lbl">טוען</div><p class="q">מפעיל מצלמה ומודל ניתוח פנים…</p><p class="small">בפעם הראשונה זה לוקח כמה שניות.</p>`;
   try{
     const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user",width:{ideal:640},height:{ideal:480}},audio:false});
@@ -158,11 +167,13 @@ function nextQ(){
   if(qi>=qOrder.length){qOrder=shuffle([...Q]);qi=0}
   lastQ=qOrder[qi++];
   setChip("מוכן");showDevs(null);
-  panel.innerHTML=`<div class="lbl">שלב 2 · השאלה</div><p class="q" id="qt"></p><p class="small">החלט בסוד אם לשקר או לומר אמת. כשהספירה נגמרת, ענה בקול. יש לך 7 שניות.</p><input id="cq" placeholder="או שהחברים יקלידו כאן שאלה משלהם"><div class="btns"><button id="a">אני מוכן</button><button class="alt" id="s">שאלה אחרת</button><button class="alt" id="k">כיול מחדש</button></div>`;
+  panel.innerHTML=`<div class="lbl">שלב 2 · השאלה</div><p class="q" id="qt"></p><p class="small">החלט בסוד אם לשקר או לומר אמת. כשהספירה נגמרת, ענה בקול. יש לך 7 שניות.</p><input id="cq" placeholder="או שהחברים יקלידו כאן שאלה משלהם"><div class="btns"><button id="a">אני מוכן</button>${tts?`<button class="alt" id="say">🔊 הקרא שוב</button>`:""}<button class="alt" id="s">שאלה אחרת</button><button class="alt" id="k">כיול מחדש</button></div>`;
   $("#qt").textContent=lastQ;
   $("#cq").oninput=e=>{$("#qt").textContent=e.target.value.trim()||lastQ};
   $("#s").onclick=nextQ;$("#k").onclick=calibUI;
-  $("#a").onclick=()=>{const c=$("#cq").value.trim();if(c)lastQ=c;answer()};
+  if(tts)$("#say").onclick=()=>speak($("#qt").textContent);
+  $("#a").onclick=()=>{const c=$("#cq").value.trim();if(c&&c!==lastQ){lastQ=c;speak(c)}answer()};
+  speak(lastQ);
 }
 
 function answer(){
